@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenCode egress</title>
+  <link rel="stylesheet" href="/v0/resource/plugins/key-manager/assets/tokens.css?v=0.3.9">
+  <link rel="stylesheet" href="/v0/resource/plugins/key-manager/assets/panel-tokens.css?v=0.3.9">
+  <link rel="stylesheet" href="/v0/resource/plugins/opencode-egress/assets/admin.css">
+</head>
+<body>
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <div id="unlock-view" class="unlock-wrap" hidden>
+    <div class="login-card">
+      <h1 class="page-title">OpenCode egress</h1>
+      <p class="login-desc">Введите ключ управления CLIProxy. Ключ OpenCode задаётся отдельно и не отображается после сохранения.</p>
+      <form id="unlock-form">
+        <label class="field-label" for="unlock-key">Ключ управления</label>
+        <input id="unlock-key" class="login-input" type="password" autocomplete="current-password" required>
+        <div id="unlock-error" class="login-error" role="alert" hidden></div>
+        <button id="unlock-submit" class="login-submit" type="submit">Открыть панель</button>
+      </form>
+    </div>
+  </div>
+
+  <main id="app-view" class="shell" hidden>
+    <header class="vault-header has-parent-toolbar">
+      <div>
+        <h1 class="page-title">Прокси для OpenCode</h1>
+        <p id="header-meta" class="page-subtitle">Пул и состояние маршрута</p>
+      </div>
+      <div class="header-actions-row">
+        <button id="btn-refresh-all" class="btn btn-secondary" type="button">Обновить</button>
+      </div>
+    </header>
+
+    <section class="route-band" aria-labelledby="route-title">
+      <div class="route-copy">
+        <div class="route-heading">
+          <h2 id="route-title" class="section-title">Активный маршрут</h2>
+          <span id="route-status" class="badge is-neutral"><span class="badge-dot"></span>Загрузка</span>
+        </div>
+        <div class="route-main">
+          <span id="route-family" class="route-family">IPv6</span>
+          <span id="route-node" class="route-node mono">—</span>
+        </div>
+        <p id="provider-status" class="section-sub">Проверяем OpenCode API key и пул прокси</p>
+      </div>
+      <div class="route-actions">
+        <button id="btn-test-route" class="btn btn-secondary" type="button">Проверить выход</button>
+        <button id="btn-rotate" class="btn btn-primary" type="button">Сменить proxy</button>
+      </div>
+      <div id="probe-result" class="probe-result" role="status" aria-live="polite"></div>
+    </section>
+
+    <div class="dashboard-grid">
+      <section class="section-card pool-card" aria-labelledby="pool-title">
+        <div class="section-head">
+          <div>
+            <h2 id="pool-title" class="section-title">Пулы прокси</h2>
+            <p class="section-sub">Семейство описывает внешний адрес выхода; credentials остаются на сервере.</p>
+          </div>
+          <div id="family-switch" class="segmented" role="group" aria-label="Семейство внешнего выхода">
+            <button type="button" data-family="ipv4" aria-pressed="false">IPv4 <span id="count-ipv4">0</span></button>
+            <button type="button" data-family="ipv6" aria-pressed="true">IPv6 <span id="count-ipv6">0</span></button>
+          </div>
+        </div>
+        <div id="pool-empty" class="empty-state" hidden>
+          <h3>В этом пуле пока нет узлов</h3>
+          <p>Добавьте proxy-строки ниже. Активный маршрут сменится после сохранения списка.</p>
+        </div>
+        <div id="pool-list" class="pool-list" aria-live="polite"></div>
+        <form id="pool-form" class="pool-add-form">
+          <div class="form-section-title">Добавить список</div>
+          <label class="field-label" for="pool-input">Одна proxy-строка на строку</label>
+          <textarea id="pool-input" class="textarea" rows="4" spellcheck="false" placeholder="host:port:user:password"></textarea>
+          <div class="pool-add-controls">
+            <label class="scheme-field">
+              <span class="field-label">Транспорт</span>
+              <select id="proxy-scheme" class="select">
+                <option value="auto">Auto (SOCKS5 → HTTP)</option>
+                <option value="http">HTTP CONNECT</option>
+                <option value="socks5">SOCKS5</option>
+              </select>
+            </label>
+            <button id="btn-add-proxies" class="btn btn-primary" type="submit">Добавить в пул</button>
+          </div>
+          <p id="pool-feedback" class="field-hint" role="status" aria-live="polite">Proxy credentials будут замаскированы и не попадут в ответы API.</p>
+        </form>
+      </section>
+
+      <aside class="operations-rail" aria-label="Состояние и модели">
+        <section class="ops-section rotation-section" aria-labelledby="rotation-title">
+          <div class="section-head">
+            <div>
+              <h2 id="rotation-title" class="section-title">Автоматическая смена</h2>
+              <p class="section-sub">При 429 OpenCode повторяем исходный запрос на следующем узле, если stream ещё не выдал содержимое.</p>
+            </div>
+            <span id="autoswap-badge" class="badge is-active"><span class="badge-dot"></span>Включена</span>
+          </div>
+          <div class="rotation-details">
+            <div><span class="detail-label">Неудачных выходов</span><strong id="failed-hops">0 / 3</strong></div>
+            <div><span class="detail-label">Ограничение</span><strong id="backoff-state">Готова к смене</strong></div>
+            <div><span class="detail-label">Последний переход</span><strong id="last-hop">—</strong></div>
+          </div>
+          <p class="rotation-note">После трёх быстрых повторных лимитов автосмена ставится на паузу на 3 минуты. Добавление нового proxy снимает паузу.</p>
+        </section>
+
+        <section class="ops-section provider-section" aria-labelledby="provider-title">
+          <div class="section-head">
+            <div>
+              <h2 id="provider-title" class="section-title">Ключ OpenCode и модели</h2>
+              <p class="section-sub">API key хранится только на сервере и не возвращается в браузер.</p>
+            </div>
+            <button id="btn-refresh-models" class="btn btn-secondary" type="button">Обновить модели</button>
+          </div>
+          <div class="key-field">
+            <label class="field-label" for="opencode-api-key">OpenCode API key</label>
+            <div class="key-controls">
+              <input id="opencode-api-key" class="opencode-key-input" type="password" autocomplete="new-password" spellcheck="false" aria-describedby="key-hint" placeholder="Вставьте ключ для сохранения">
+              <button id="btn-save-key" class="btn btn-primary" type="button">Сохранить ключ</button>
+              <button id="btn-clear-key" class="btn btn-secondary" type="button">Удалить ключ</button>
+            </div>
+            <p id="key-hint" class="field-hint" role="status" aria-live="polite">Ключ не отображается повторно; его можно заменить или удалить.</p>
+          </div>
+          <div class="model-summary">
+            <span id="model-count" class="badge is-neutral">0 моделей</span>
+            <span id="model-updated" class="field-hint">Каталог ещё не загружен</span>
+          </div>
+          <div id="model-empty" class="empty-state" hidden>
+            <h3>Каталог моделей не загружен</h3>
+            <p>Добавьте proxy и нажмите «Обновить модели».</p>
+          </div>
+          <div id="model-list" class="model-list" aria-live="polite"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/v0/resource/plugins/key-manager/assets/panel-chrome.js?v=0.3.9"></script>
+  <script src="/v0/resource/plugins/opencode-egress/assets/admin.js"></script>
+</body>
+</html>

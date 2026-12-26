@@ -1,0 +1,8 @@
+# Merge this entry into the existing plugins.configs map; do not replace other plugins.
+plugins:
+  enabled: true
+  configs:
+    opencode-egress:
+      enabled: true
+      model_prefix: opencode/
+      data_dir: /CLIProxyAPI/data/opencode-egress
