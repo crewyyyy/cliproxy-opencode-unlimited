@@ -1,0 +1,36 @@
+# Runtime and local configuration
+.env
+.env.*
+!.env.example
+config.yaml
+config.yaml.*
+auths/
+data/
+logs/
+backups/
+
+# Local captures and investigation artifacts
+opencode-capture/
+request-*.json
+request-*.jsonl
+*.pcap
+*.pcapng
+
+# Build outputs and temporary files
+*.so
+*.dylib
+*.dll
+*.h
+*.a
+*.o
+*.test
+*.out
+coverage.out
+/tmp/
+
+# Go and editor caches
+.go/
+.gocache/
+.vscode/
+.idea/
+.DS_Store

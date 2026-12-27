@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenCode Proxy</title>
+  <link rel="stylesheet" href="/v0/resource/plugins/key-manager/assets/tokens.css?v=0.3.9">
+  <link rel="stylesheet" href="/v0/resource/plugins/key-manager/assets/panel-tokens.css?v=0.3.9">
+  <link rel="stylesheet" href="/v0/resource/plugins/cliproxy-opencode-unlimited/assets/zen_proxy_pool_dashboard.css">
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <!-- Lucide 0.468.0, ISC License
+      Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+      Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+      THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    -->
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="m16 3 4 4-4 4M20 7H4m4 14-4-4 4-4M4 17h16"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="remove" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"/></symbol>
+  </svg>
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+  <div id="unlock-view" class="unlock-wrap" hidden>
+    <div class="login-card">
+      <h1 class="page-title">OpenCode Proxy</h1>
+      <p class="login-desc">Введите ключ управления CLIProxy для открытия панели.</p>
+      <form id="unlock-form">
+        <label class="field-label" for="unlock-key">Ключ управления</label>
+        <input id="unlock-key" class="login-input" type="password" autocomplete="current-password" required>
+        <div id="unlock-error" class="login-error" role="alert" hidden></div>
+        <button id="unlock-submit" class="login-submit" type="submit">Открыть панель</button>
+      </form>
+    </div>
+  </div>
+
+  <main id="app-view" class="shell" hidden>
+    <header class="vault-header has-parent-toolbar">
+      <h1 class="page-title">OpenCode Proxy</h1>
+      <div class="header-actions-row">
+        <span id="header-meta" class="muted">Подключение…</span>
+        <button id="btn-refresh-all" class="btn btn-secondary" type="button"><svg aria-hidden="true"><use href="#refresh"/></svg>Обновить</button>
+      </div>
+    </header>
+
+    <section class="section-card route-band" aria-label="Состояние активного маршрута">
+      <div class="route-head">
+        <div class="route-title">
+          <h2 class="section-title">Активный маршрут</h2>
+          <span id="route-status" class="badge is-neutral" role="status"><span class="badge-dot"></span><span id="status-label">Загрузка</span></span>
+        </div>
+        <div class="route-actions">
+          <button id="btn-rotate" class="btn btn-secondary" type="button" disabled><svg aria-hidden="true"><use href="#swap"/></svg>Сменить прокси</button>
+          <div id="route-mode" class="segmented" role="group" aria-label="Режим подключения OpenCode">
+            <button type="button" data-mode="direct" aria-pressed="false" disabled>Direct</button>
+            <button type="button" data-mode="proxy_pool" aria-pressed="false" disabled>Прокси</button>
+          </div>
+        </div>
+      </div>
+      <div class="route-details">
+        <div class="route-address"><strong id="route-node" class="mono">—</strong><span id="route-family" class="muted"></span></div>
+        <dl id="measurements">
+          <div><dt>Пинг</dt><dd id="route-latency">—</dd></div>
+          <div><dt>Проверка</dt><dd id="route-checked">—</dd></div>
+          <div><dt>Ошибок подряд</dt><dd id="route-failures">—</dd></div>
+        </dl>
+      </div>
+      <p id="route-note" class="notice"></p>
+    </section>
+
+    <div class="dashboard-grid">
+      <section class="section-card pool-card" aria-labelledby="pool-title">
+        <div class="section-head">
+          <h2 id="pool-title" class="section-title">Пул прокси</h2>
+          <div class="pool-actions">
+            <button id="btn-test-route" class="btn btn-secondary" type="button" title="Проверить все прокси IPv4 и IPv6" disabled><svg aria-hidden="true"><use href="#pulse"/></svg><span id="check-label">Проверить все</span></button>
+            <button id="btn-add" type="button" class="btn btn-primary" aria-expanded="false" aria-controls="pool-form"><svg aria-hidden="true"><use href="#plus"/></svg>Добавить прокси</button>
+          </div>
+        </div>
+        <div class="pool-tools">
+          <div id="family-switch" class="segmented" role="group" aria-label="Просмотр пула по типу выхода">
+            <button type="button" data-family="ipv4" aria-pressed="false">IPv4 <span id="count-ipv4">0</span></button>
+            <button type="button" data-family="ipv6" aria-pressed="false">IPv6 <span id="count-ipv6">0</span></button>
+          </div>
+          <span id="probe-result" class="muted" role="status"></span>
+          <button id="btn-activate" class="btn btn-secondary btn-sm" type="button" hidden></button>
+        </div>
+        <form id="pool-form" class="pool-add-form" hidden autocomplete="off">
+          <label class="field-label" for="pool-input" id="import-label">Прокси по одному на строку</label>
+          <textarea id="pool-input" class="textarea mono" rows="3" required spellcheck="false" autocapitalize="off" placeholder="host:port&#10;host:port:user:password" aria-describedby="pool-feedback"></textarea>
+          <div class="pool-add-controls">
+            <label for="proxy-scheme" class="field-label">Транспорт</label>
+            <select id="proxy-scheme" class="select">
+              <option value="auto">Авто (SOCKS5 → HTTP)</option>
+              <option value="http">HTTP CONNECT</option>
+              <option value="socks5">SOCKS5</option>
+            </select>
+            <button class="btn btn-ghost" id="btn-cancel" type="button">Отмена</button>
+            <button id="btn-add-proxies" class="btn btn-primary" type="submit">Добавить</button>
+          </div>
+          <p id="pool-feedback" class="section-sub" role="status"></p>
+        </form>
+        <p id="pool-warning" class="notice warning" role="status"></p>
+        <div id="pool-empty" class="empty-state" hidden>
+          <h3>Пул пуст</h3>
+          <p>Нажмите «Добавить прокси», чтобы указать адреса для этого пула.</p>
+        </div>
+        <div id="pool-list" class="pool-list" role="list" aria-label="Прокси"></div>
+      </section>
+      <aside class="operations-rail" aria-label="Переключение и каталог">
+        <section class="ops-section" aria-labelledby="rotation-title">
+          <div class="section-head">
+            <h2 id="rotation-title" class="section-title">Автопереключение</h2>
+            <span id="rotation-mode" class="badge is-neutral">—</span>
+          </div>
+          <p class="ops-description" id="rotation-note"></p>
+          <div id="last-switch" hidden>
+            <div class="switch-meta"><strong>Последняя смена</strong><time id="switch-time"></time></div>
+            <div class="mono" id="switch-route"></div>
+            <span class="muted" id="switch-reason"></span>
+          </div>
+        </section>
+        <section class="ops-section" aria-labelledby="provider-title">
+          <div class="section-head">
+            <h2 id="provider-title" class="section-title">Бесплатные модели <span id="model-count" class="muted"></span></h2>
+            <button id="btn-refresh-models" class="btn btn-secondary btn-icon" type="button" aria-label="Обновить каталог моделей" title="Обновить каталог моделей"><svg aria-hidden="true"><use href="#refresh"/></svg></button>
+          </div>
+          <p id="model-updated" class="muted"></p>
+          <p id="model-empty" class="section-sub" hidden>Каталог пуст. Обновите список моделей.</p>
+          <div id="model-list" class="model-list" role="list" aria-label="Модели OpenCode"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script src="/v0/resource/plugins/key-manager/assets/panel-chrome.js?v=0.3.9"></script>
+  <script src="/v0/resource/plugins/cliproxy-opencode-unlimited/assets/zen_proxy_pool_dashboard.js"></script>
+</body>
+</html>

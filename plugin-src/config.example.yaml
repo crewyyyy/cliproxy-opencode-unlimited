@@ -2,7 +2,10 @@
 plugins:
   enabled: true
   configs:
-    opencode-egress:
+    cliproxy-opencode-unlimited:
       enabled: true
       model_prefix: opencode/
-      data_dir: /CLIProxyAPI/data/opencode-egress
+      data_dir: /CLIProxyAPI/data/cliproxy-opencode-unlimited
+      route_mode: direct
+      # Optional: hash ID for the user's OpenCode project (CLIProxy cannot infer a cwd from Claude Messages).
+      project_id: ""
