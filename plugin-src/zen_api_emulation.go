@@ -284,7 +284,7 @@ func executeWithSessionStore(ctx context.Context, req pluginapi.ExecutorRequest,
 		return pluginapi.ExecutorResponse{}, err
 	}
 	requestCtx, cancelRequest := context.WithTimeout(ctx, openCodeRequestTimeout(model, false))
-	response, route, err := requestWithFreeLimitSwap(requestCtx, req, body, baseURL, route, identity, clientFactory, pools, rotation, sessionStore, settings)
+	response, route, profile, err := requestWithFreeLimitSwap(requestCtx, req, body, clientBody, baseURL, route, identity, clientFactory, pools, rotation, sessionStore, settings)
 	if err != nil {
 		rotation.observeFailure(requestCtx, route, err)
 		cancelRequest()
@@ -313,7 +313,11 @@ func executeWithSessionStore(ctx context.Context, req pluginapi.ExecutorRequest,
 	if rejection := inBandRejection("JSON", responseHeaders, responseBody, false); rejection != nil {
 		return pluginapi.ExecutorResponse{}, rejection
 	}
-	responseBody, err = restoreOpenCodeToolNames(responseBody, clientBody)
+	if profile.active {
+		responseBody, err = restoreOpenCodeToolNamesForProfile(responseBody, clientBody, profile.key)
+	} else {
+		responseBody, err = restoreOpenCodeToolNames(responseBody, clientBody)
+	}
 	if err != nil {
 		return pluginapi.ExecutorResponse{}, fmt.Errorf("decode OpenCode tool response")
 	}

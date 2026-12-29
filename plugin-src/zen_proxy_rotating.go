@@ -21,23 +21,32 @@ func isRotatingSingleProxy(route openCodeRoute, settings pluginSettings, pools *
 	return len(entries) == 1 && entries[0].ID == route.Proxy.ID
 }
 
-func requestViaRotatingProxy(ctx context.Context, req pluginapi.ExecutorRequest, body []byte, baseURL string, route openCodeRoute, identity openCodeRequestIdentity, clientFactory openCodeClientFactory) (*http.Response, openCodeRoute, error) {
+func requestViaRotatingProxy(ctx context.Context, req pluginapi.ExecutorRequest, body, clientBody []byte, baseURL string, route openCodeRoute, identity openCodeRequestIdentity, clientFactory openCodeClientFactory, sessions *openCodeSessionStore) (*http.Response, openCodeRoute, openCodeContextProfileState, error) {
 	route.fresh = true
+	profile := openCodeContextProfileState{}
 	for attempt := 0; attempt < rotatingProxyMaxAttempts; attempt++ {
-		response, err := doOpenCodeRequestWithIdentity(ctx, req, body, baseURL, route, identity, clientFactory)
+		profiledBody, attemptProfile, profileErr := applyOpenCodeContextProfile(body, clientBody, identity, route, sessions)
+		profile = attemptProfile
+		if profileErr != nil {
+			return nil, route, profile, profileErr
+		}
+		response, err := doOpenCodeRequestWithIdentity(ctx, req, profiledBody, baseURL, route, identity, clientFactory)
 		if err != nil || response == nil || response.StatusCode != http.StatusTooManyRequests {
-			return response, route, err
+			return response, route, profile, err
 		}
 		refusal, readErr := readOpenCodeResponse(response.Body)
 		response.Body = io.NopCloser(bytes.NewReader(refusal))
 		if readErr != nil {
-			return response, route, nil
+			return response, route, profile, nil
 		}
 		detail, _ := gatewayDetail(refusal)
 		if !isOpenCodeFreeLimit(response.StatusCode, detail) || attempt+1 >= rotatingProxyMaxAttempts {
-			return response, route, nil
+			return response, route, profile, nil
+		}
+		if sessions != nil && identity.stableSession {
+			sessions.AdvanceContextGeneration(identity.sessionID)
 		}
 		response.Body.Close()
 	}
-	return nil, route, ctx.Err()
+	return nil, route, profile, ctx.Err()
 }

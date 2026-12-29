@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
@@ -13,7 +14,46 @@ func clientToolWireName(name string) string {
 	return "mcp_" + hex.EncodeToString(digest[:])[:12]
 }
 
+func clientToolWireNameForProfile(name string, profile uint64) string {
+	var encodedProfile [8]byte
+	binary.BigEndian.PutUint64(encodedProfile[:], profile)
+	hash := sha256.New()
+	hash.Write([]byte("opencode-client-tool-v1\x00"))
+	hash.Write(encodedProfile[:])
+	hash.Write([]byte(name))
+	return "mcp_" + hex.EncodeToString(hash.Sum(nil))[:12]
+}
+
+func profileToolAliases(originalBody []byte, profile uint64) (map[string]string, error) {
+	var input struct {
+		Tools []struct {
+			Function struct {
+				Name string `json:"name"`
+			} `json:"function"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(originalBody, &input); err != nil {
+		return nil, err
+	}
+	aliases := make(map[string]string, len(input.Tools))
+	for _, tool := range input.Tools {
+		name := tool.Function.Name
+		if name != "" {
+			aliases[clientToolWireName(name)] = clientToolWireNameForProfile(name, profile)
+		}
+	}
+	return aliases, nil
+}
+
 func freeToolNames(body []byte) map[string]string {
+	return freeToolNamesWithProfile(body, 0, false)
+}
+
+func freeToolNamesForProfile(body []byte, profile uint64) map[string]string {
+	return freeToolNamesWithProfile(body, profile, true)
+}
+
+func freeToolNamesWithProfile(body []byte, profile uint64, profiled bool) map[string]string {
 	var input struct {
 		Tools []struct {
 			Function struct {
@@ -30,7 +70,11 @@ func freeToolNames(body []byte) map[string]string {
 		if name == "" {
 			continue
 		}
-		names[clientToolWireName(name)] = name
+		wireName := clientToolWireName(name)
+		if profiled {
+			wireName = clientToolWireNameForProfile(name, profile)
+		}
+		names[wireName] = name
 		switch strings.ToLower(name) {
 		case "bash", "shell":
 			names["shell"] = name
@@ -62,7 +106,14 @@ func freeToolNames(body []byte) map[string]string {
 // restoreOpenCodeToolNames returns client-facing function names, not the
 // opaque aliases accepted by the public endpoint or official CLI tool names.
 func restoreOpenCodeToolNames(response, originalRequest []byte) ([]byte, error) {
-	names := freeToolNames(originalRequest)
+	return restoreOpenCodeToolNamesWithMap(response, freeToolNames(originalRequest))
+}
+
+func restoreOpenCodeToolNamesForProfile(response, originalRequest []byte, profile uint64) ([]byte, error) {
+	return restoreOpenCodeToolNamesWithMap(response, freeToolNamesForProfile(originalRequest, profile))
+}
+
+func restoreOpenCodeToolNamesWithMap(response []byte, names map[string]string) ([]byte, error) {
 	if len(names) == 0 {
 		return response, nil
 	}
