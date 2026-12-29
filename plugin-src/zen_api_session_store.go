@@ -23,11 +23,12 @@ type persistedOpenCodeSessionStore struct {
 }
 
 type openCodeSessionStore struct {
-	mu       sync.Mutex
-	routeMu  *sync.RWMutex
-	path     string
-	sessions map[string]string
-	routes   map[string]string
+	mu                sync.Mutex
+	routeMu           *sync.RWMutex
+	path              string
+	sessions          map[string]string
+	routes            map[string]string
+	contextGeneration map[string]uint64
 }
 
 func (s *openCodeSessionStore) setRouteGate(routeMu *sync.RWMutex) {
@@ -36,12 +37,34 @@ func (s *openCodeSessionStore) setRouteGate(routeMu *sync.RWMutex) {
 	}
 }
 
+func (s *openCodeSessionStore) ContextGeneration(sessionID string) uint64 {
+	if s == nil || !validOpenCodeSessionID(sessionID) {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.contextGeneration[sessionIDKey(sessionID)]
+}
+
+func (s *openCodeSessionStore) AdvanceContextGeneration(sessionID string) uint64 {
+	if s == nil || !validOpenCodeSessionID(sessionID) {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := sessionIDKey(sessionID)
+	if s.contextGeneration[key] < ^uint64(0) {
+		s.contextGeneration[key]++
+	}
+	return s.contextGeneration[key]
+}
+
 func newOpenCodeSessionStore(path string) (*openCodeSessionStore, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil, fmt.Errorf("session identity state path is required")
 	}
-	store := &openCodeSessionStore{path: path, sessions: make(map[string]string), routes: make(map[string]string)}
+	store := &openCodeSessionStore{path: path, sessions: make(map[string]string), routes: make(map[string]string), contextGeneration: make(map[string]uint64)}
 	if err := store.load(); err != nil {
 		return nil, err
 	}

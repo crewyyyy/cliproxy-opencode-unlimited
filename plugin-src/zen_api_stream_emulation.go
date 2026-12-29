@@ -68,7 +68,7 @@ func executeStreamWithSessionStore(ctx context.Context, req pluginapi.ExecutorRe
 		return nil, err
 	}
 	requestCtx, cancelRequest := context.WithTimeout(ctx, openCodeRequestTimeout(model, true))
-	response, route, err := requestWithFreeLimitSwap(requestCtx, req, body, baseURL, route, identity, clientFactory, pools, rotation, sessionStore, settings)
+	response, route, profile, err := requestWithFreeLimitSwap(requestCtx, req, body, clientBody, baseURL, route, identity, clientFactory, pools, rotation, sessionStore, settings)
 	if err != nil {
 		rotation.observeFailure(requestCtx, route, err)
 		cancelRequest()
@@ -93,7 +93,13 @@ func executeStreamWithSessionStore(ctx context.Context, req pluginapi.ExecutorRe
 			if next, ok := alternateFreeRoute(route, identity, pools, rotation, sessionStore, settings); ok {
 				_ = response.Body.Close()
 				route = next
-				response, err = doOpenCodeRequestWithIdentity(requestCtx, req, body, baseURL, route, identity, clientFactory)
+				profiledBody, nextProfile, profileErr := applyOpenCodeContextProfile(body, clientBody, identity, route, sessionStore)
+				if profileErr != nil {
+					cancelRequest()
+					return nil, profileErr
+				}
+				profile = nextProfile
+				response, err = doOpenCodeRequestWithIdentity(requestCtx, req, profiledBody, baseURL, route, identity, clientFactory)
 				if err != nil {
 					rotation.observeFailure(requestCtx, route, err)
 					cancelRequest()
@@ -109,7 +115,11 @@ func executeStreamWithSessionStore(ctx context.Context, req pluginapi.ExecutorRe
 	}
 	chunks := make(chan pluginapi.ExecutorStreamChunk, 1)
 	stream := &openCodeStream{Headers: safeResponseHeaders(response.Header), Chunks: chunks, Cancel: cancelRequest}
-	go pumpOpenCodeStream(requestCtx, reader, response.Body, chunks, rotation, route, first, freeToolNames(clientBody), cancelRequest)
+	toolNames := freeToolNames(clientBody)
+	if profile.active {
+		toolNames = freeToolNamesForProfile(clientBody, profile.key)
+	}
+	go pumpOpenCodeStream(requestCtx, reader, response.Body, chunks, rotation, route, first, toolNames, cancelRequest)
 	return stream, nil
 }
 
